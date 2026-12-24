@@ -6,53 +6,61 @@
 /*   By: donghank <donghank@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2024/07/26 14:56:41 by donghank          #+#    #+#             */
-/*   Updated: 2024/08/18 13:04:50 by donghank         ###   ########.fr       */
+/*   Updated: 2026/12/24 13:26:56 by donghank         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "minitalk.h"
 
-/* to send the bits
-** Sigusr1 = 1
-** Sigusr2 = 0
+#define BIT_DELAY_US 1000
+
+/*
+	Sends the 8 bits of a byte, lowest bit first: SIGUSR1 is 1, SIGUSR2 is 0.
 */
-static void	ft_send_bits(pid_t pid, int i)
+static int	send_byte(pid_t server_pid, unsigned char byte)
 {
 	int	bit;
+	int	signal;
 
 	bit = 0;
 	while (bit < 8)
 	{
-		if ((i & (0x01 << bit)) != 0)
-			kill(pid, SIGUSR1);
-		else
-			kill(pid, SIGUSR2);
-		usleep(1000);
+		signal = SIGUSR2;
+		if ((byte >> bit) & 1)
+			signal = SIGUSR1;
+		if (kill(server_pid, signal) == -1)
+			return (0);
+		usleep(BIT_DELAY_US);
 		bit++;
 	}
+	return (1);
 }
 
-
-int	main(int ac, char **av)
+/*
+	The '\0' at the end of the message is sent too, it tells the server that
+	the message is complete.
+*/
+static int	send_message(pid_t server_pid, char *message)
 {
-	pid_t	pid;
-	int		i;
-
-	i = 0;
-	if (ac == 3)
+	while (*message)
 	{
-		pid = ft_atoi(av[1]);
-		if (pid < 0 || pid > 4194304)
-			return (ft_printf("\033[0;31mInvailed PID value\033[0m\n"), 1);
-		while (av[2][i] != '\0')
-		{
-			ft_send_bits(pid, av[2][i]);
-			i++;
-		}
-		ft_send_bits(pid, '\n');
-		ft_send_bits(pid, '\0');
+		if (!send_byte(server_pid, *message))
+			return (0);
+		message++;
 	}
-	else
-		ft_printf("\033[0;31mWrong format: ./exec pid msg\033[0m\n");
+	return (send_byte(server_pid, '\0'));
+}
+
+int	main(int argc, char **argv)
+{
+	pid_t	server_pid;
+
+	if (argc != 3)
+		return (ft_printf("Usage: ./client server_pid message\n"), 1);
+	server_pid = ft_atoi(argv[1]);
+	if (server_pid <= 0)
+		return (ft_printf("Error: invalid PID\n"), 1);
+	if (!send_message(server_pid, argv[2]))
+		return (ft_printf("Error: cannot reach the server\n"), 1);
 	return (0);
 }

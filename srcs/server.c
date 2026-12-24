@@ -6,42 +6,44 @@
 /*   By: donghank <donghank@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2024/07/26 14:56:33 by donghank          #+#    #+#             */
-/*   Updated: 2024/08/18 12:19:10 by donghank         ###   ########.fr       */
+/*   Updated: 2026/12/24 13:26:56 by donghank         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "minitalk.h"
 
-static void	ft_handler(int signal)
+/*
+	Adds one bit to the current byte and prints the byte once it is complete.
+*/
+static void	receive_bit(int signal)
 {
-	static int	bit;
-	static char	tmp;
+	static unsigned char	byte;
+	static int				bit;
 
 	if (signal == SIGUSR1)
-		tmp |= (1 << bit);
+		byte |= 1 << bit;
 	bit++;
-	if (bit == 8)
-	{
-		ft_putchar_fd(tmp, 1);
-		bit = 0;
-		tmp = 0;
-	}
+	if (bit < 8)
+		return ;
+	if (byte == '\0')
+		byte = '\n';
+	ft_putchar_fd(byte, STDOUT_FILENO);
+	byte = 0;
+	bit = 0;
 }
 
-/* the max pid value is inside of the /proc/sys/kernel/pid_max */
-int	main(int ac, char **av)
+int	main(void)
 {
-	int	pid;
+	struct sigaction	action;
 
-	(void)av;
-	if (ac != 1)
-		return (ft_printf("Please respect the format\n"), 0);
-	pid = getpid();
-	ft_printf("pid value: %d\n", pid);
-	ft_printf("Waiting for a message\n");
-	signal(SIGUSR1, ft_handler);
-	signal(SIGUSR2, ft_handler);
-	while (ac == 1)
+	action.sa_handler = receive_bit;
+	action.sa_flags = SA_RESTART;
+	sigemptyset(&action.sa_mask);
+	sigaddset(&action.sa_mask, SIGUSR1);
+	sigaddset(&action.sa_mask, SIGUSR2);
+	sigaction(SIGUSR1, &action, NULL);
+	sigaction(SIGUSR2, &action, NULL);
+	ft_printf("Server PID: %d\n", getpid());
+	while (1)
 		pause();
-	return (0);
 }
